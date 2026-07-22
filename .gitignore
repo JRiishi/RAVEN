@@ -1,0 +1,27 @@
+# Python & Virtual Environments
+__pycache__/
+*.py[cod]
+*$py.class
+venv/
+env/
+.venv/
+ENV/
+
+# Model weights & Checkpoints (will be added after training completes)
+*.pt
+*.pth
+
+# Evaluation & Output plots / images
+*.png
+*.jpg
+*.jpeg
+
+# IDE & OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Workspace internal files
+.agents/
+.gemini/
