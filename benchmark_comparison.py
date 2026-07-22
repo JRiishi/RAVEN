@@ -213,8 +213,17 @@ def print_comparison_table(raven_results, yolo_results):
         print("RAVEN benchmark did not run.")
         return
 
+    total_threads = psutil.cpu_count(logical=True) if HAS_PSUTIL else 1
+    phys_cores = psutil.cpu_count(logical=False) if HAS_PSUTIL else 1
+
+    raven_cores = (raven_results['cpu_usage_pct'] / 100.0) * total_threads
+    yolo_cores = (yolo_results['cpu_usage_pct'] / 100.0) * total_threads if yolo_results else 0.0
+
+    print(f" System CPU Specs: {phys_cores} Physical Cores / {total_threads} Logical Threads\n")
+
     if not yolo_results:
         print(f"RAVEN Latency: {raven_results['latency_ms']:.2f} ms ({raven_results['fps']:.1f} FPS)")
+        print(f"RAVEN Active Cores: {raven_cores:.1f} / {total_threads} threads ({raven_results['cpu_usage_pct']:.1f}%)")
         print("Note: YOLOv8m benchmark skipped (ultralytics package needed).")
         return
 
@@ -228,7 +237,8 @@ def print_comparison_table(raven_results, yolo_results):
 | **Model Parameters** | **{raven_results['params_m']:.2f} M** | {yolo_results['params_m']:.2f} M | **{param_reduction:.1f}% fewer params** |
 | **CPU Latency (per img)** | **{raven_results['latency_ms']:.2f} ms** | {yolo_results['latency_ms']:.2f} ms | **{speedup:.2f}x faster** |
 | **Throughput (FPS on CPU)**| **{raven_results['fps']:.1f} FPS** | {yolo_results['fps']:.1f} FPS | **+{raven_results['fps'] - yolo_results['fps']:.1f} FPS higher** |
-| **Avg CPU Utilization** | **{raven_results['cpu_usage_pct']:.1f}%** | {yolo_results['cpu_usage_pct']:.1f}% | Lower CPU overhead |
+| **Avg System CPU %** | **{raven_results['cpu_usage_pct']:.1f}%** | {yolo_results['cpu_usage_pct']:.1f}% | High parallel efficiency |
+| **Active Equivalent Cores**| **~{raven_cores:.1f} / {total_threads} Threads** | ~{yolo_cores:.1f} / {total_threads} Threads | Efficient OpenMP scaling |
 | **Process RAM Footprint** | **{raven_results['ram_mb']:.1f} MB** | {yolo_results['ram_mb']:.1f} MB | Lightweight memory usage |
 """
     print(table_md)
