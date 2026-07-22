@@ -174,12 +174,12 @@ def evaluate_model_on_dataset(weights_path):
     # Generate Confusion Matrix filename
     model_name = os.path.splitext(os.path.basename(weights_path))[0]
     plot_filename = f"confusion_matrix_{model_name}.png"
-    plot_title = f"Confusion Matrix: {weights_path}"
+    plot_title = f"Raven ({os.path.basename(weights_path)}) - Full Dataset"
     
     plot_confusion_matrix(total_tp, total_fp, total_fn, total_tn, plot_filename, plot_title)
 
 def main():
-    models_to_evaluate = ["best_person_classifier.pt", "best_person_classifier_epoch8.pt"]
+    models_to_evaluate = ["Raven.pt", "best_person_classifier.pt", "best_person_classifier_epoch8.pt"]
     
     for model_path in models_to_evaluate:
         if os.path.exists(model_path):
