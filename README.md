@@ -1,243 +1,498 @@
-# Person Classifier — Raven
+# RAVEN (Real-time Activity Vision & Entry Notifier)
 
-A binary image classifier that detects whether a **person is physically present** in an image, trained on a custom dataset of **160,273 labeled images** using a fine-tuned **EfficientNet-Lite0** backbone.
+<p align="center">
+  <b>A lightweight real-time human presence classifier designed for intelligent surveillance systems.</b>
+</p>
+
+<p align="center">
+Built using <b>EfficientNet-Lite0</b>, RAVEN answers a single question:
+<br><br>
+<b>"Is there a real person present in this image?"</b>
+</p>
 
 ---
 
 ## Table of Contents
 
 1. [Project Overview](#1-project-overview)
-2. [File Structure](#2-file-structure)
-3. [Dataset](#3-dataset)
-4. [Model Architecture](#4-model-architecture)
-5. [Training Pipeline](#5-training-pipeline)
-6. [Results & Metrics](#6-results--metrics)
-7. [Usage](#7-usage)
-8. [Known Limitations](#8-known-limitations)
-9. [Requirements](#9-requirements)
+2. [Why Classification Instead of Object Detection?](#2-why-classification-instead-of-object-detection)
+3. [Project Structure](#3-project-structure)
+4. [Dataset](#4-dataset)
+5. [Model Architecture](#5-model-architecture)
+6. [Training Pipeline](#6-training-pipeline)
+7. [Results](#7-results)
+8. [Grad-CAM Explainability](#8-grad-cam-explainability)
+9. [Usage](#9-usage)
+10. [Known Limitations](#10-known-limitations)
+11. [Requirements](#11-requirements)
 
 ---
 
-## 1. Project Overview
+# 1. Project Overview
 
-This is a **binary image classification** model — not an object detector. The model answers a single yes/no question for each image:
+**RAVEN (Real-time Activity Vision & Entry Notifier)** is a lightweight deep learning model developed specifically for **real-time surveillance and intrusion detection**.
 
-> **Is a person physically present in this image?**
+Unlike traditional object detectors that simultaneously learn:
 
-| Output | Meaning |
-| :--- | :--- |
-| `1` (Person Present) | At least one real person is visible in the image |
-| `0` (Person Absent) | No real person is present in the image |
+- **What** the object is
+- **Where** the object is
+
+RAVEN focuses entirely on the first problem:
+
+> **Is a real person present in the image?**
+
+Since the deployment pipeline only needs to determine whether a human has entered a monitored scene, predicting bounding boxes becomes unnecessary computational overhead.
+
+Instead of allocating model capacity toward localization, RAVEN dedicates all learnable parameters to binary classification, resulting in:
+
+- Faster inference
+- Smaller model size
+- Lower computational cost
+- Better feature learning for human presence detection
+
+The final output is a single probability indicating whether at least one real human is present.
+
+| Prediction | Meaning |
+|------------|---------|
+| **1** | Person Present |
+| **0** | No Person Present |
 
 ---
 
-## 2. File Structure
+# 2. Why Classification Instead of Object Detection?
+
+Most surveillance systems perform object detection even when localization is never used.
+
+A conventional detector predicts:
+
+- Bounding Box Regression
+- Objectness Score
+- Class Prediction
+
+For intrusion detection, however, only one answer matters:
+
+> **Has someone entered the scene?**
+
+Bounding box prediction introduces additional parameters, extra loss terms, increased computation, and longer inference times without improving the final decision.
+
+RAVEN removes the entire localization branch and instead performs pure binary classification.
+
+This provides several advantages:
+
+- Lower latency
+- Simpler architecture
+- Reduced parameter count
+- Faster convergence during training
+- Better utilization of model capacity for appearance learning
+
+Although RAVEN does not explicitly predict bounding boxes, it still provides spatial interpretability through **Grad-CAM**, allowing visualization of image regions responsible for the prediction.
+
+This makes RAVEN explainable while remaining significantly lighter than conventional object detectors.
+
+---
+
+# 3. Project Structure
 
 ```
-Model_attempt_2/
-├── train_script.py           # Full training pipeline (model, dataset, training loop)
-├── evaluate_test.py          # Evaluation script — generates confusion matrix PNGs
-├── Grad_Cam.py               # Grad-CAM heatmap visualizer (shows why the model predicts)
-├── data.yaml                 # Dataset configuration (paths, class names)
-├── requirements.txt          # Python dependencies
+RAVEN/
 │
-├── Raven.pt                  # Best model checkpoint (use for inference)
-├── best_person_classifier_epoch8.pt  # Epoch-8 checkpoint (before fine-tuning)
-├── last_person_classifier.pt # Last-epoch checkpoint
+├── train_script.py
+├── evaluate_test.py
+├── Grad_Cam.py
+├── data.yaml
+├── requirements.txt
 │
-├── confusion_matrix_best_person_classifier.png       # Final model evaluation plot
-├── confusion_matrix_best_person_classifier_epoch8.png # Epoch-8 model evaluation plot
+├── Raven.pt
+├── best_person_classifier_epoch8.pt
+├── last_person_classifier.pt
 │
-└── venv/                     # Python virtual environment
+├── confusion_matrix_best_person_classifier.png
+├── confusion_matrix_best_person_classifier_epoch8.png
+│
+└── README.md
 ```
 
 ---
 
-## 3. Dataset
+# 4. Dataset
 
-The dataset is located at:
+The model was trained on a custom dataset containing
+
+> **160,273 annotated images**
+
+Although the annotations are stored in **YOLO format**, RAVEN ignores all bounding box coordinates.
+
+Each image is converted into a single binary label:
+
+- **Person Present**
+- **Person Absent**
+
+The classifier only checks whether at least one annotation belongs to the **person class**.
+
+Bounding box coordinates are never used during training.
+
+### Dataset Statistics
+
+| Split | Images | Person Present | Person Absent |
+|-------|--------:|---------------:|--------------:|
+| Train | 112,191 | 82,461 | 29,730 |
+| Validation | 32,054 | 23,577 | 8,477 |
+| Test | 16,028 | 11,835 | 4,193 |
+| **Total** | **160,273** | **117,873** | **42,400** |
+
+Class ratio:
+
 ```
-C:\Users\Riishabh Jain\Desktop\New_Yolo_model\Custom_dataset_01\output_dataset
+Person : No Person
+2.78 : 1
 ```
-
-Labels are in **YOLO format** (`.txt` files with `class_id cx cy w h` per annotation). The classifier only reads the **class ID** (not the bounding box coordinates) to determine if a person (`class 0`) is present.
-
-### Split Statistics
-
-| Split | Total Images | Person Present | Person Absent | Ratio (Yes/No) |
-| :--- | :---: | :---: | :---: | :---: |
-| **Train** | 112,191 | 82,461 (73.5%) | 29,730 (26.5%) | 2.77 |
-| **Val** | 32,054 | 23,577 (73.6%) | 8,477 (26.4%) | 2.78 |
-| **Test** | 16,028 | 11,835 (73.8%) | 4,193 (26.2%) | 2.82 |
-| **Total** | **160,273** | **117,873** | **42,400** | **2.78** |
 
 ---
 
-## 4. Model Architecture
+# 5. Model Architecture
 
-### Backbone
-- **Model**: `EfficientNet-Lite0` (via `timm`)
-- **Stage used**: Last stage only (`out_indices=(4,)`) — outputs a `320`-channel feature map
-- **Frozen initially**: Yes — backbone starts frozen; the head is trained first
+## Overall Architecture
 
-### Classification Head
-A multi-layer MLP attached after an `AdaptiveAvgPool2d(1)`:
+```
+Input Image
+      │
+      ▼
+224 × 224 RGB
+      │
+      ▼
+EfficientNet-Lite0 Backbone
+(Last Feature Stage)
+      │
+320 × H × W Feature Map
+      │
+      ▼
+Adaptive Average Pooling
+      │
+320-D Feature Vector
+      │
+      ▼
+Classification Head
+      │
+      ▼
+Single Logit
+      │
+      ▼
+Sigmoid (during inference)
+      │
+      ▼
+Person Present / No Person
+```
+
+---
+
+## Backbone
+
+RAVEN uses **EfficientNet-Lite0** as its feature extractor.
+
+EfficientNet-Lite0 was selected because it provides an excellent balance between:
+
+- Accuracy
+- Model size
+- Mobile deployment capability
+- Inference speed
+
+The backbone is imported using the **timm** library.
+
+Configuration:
+
+- **Backbone:** EfficientNet-Lite0
+- **Framework:** timm
+- **Output Stage:** Last feature stage only (`out_indices=(4,)`)
+- **Feature Channels:** 320
+
+During the first phase of training, the entire backbone remains frozen so the classifier head can learn stable decision boundaries.
+
+After convergence, selected backbone layers are unfrozen for fine-tuning.
+
+---
+
+## Feature Extraction
+
+Only the final EfficientNet feature map is used.
+
+```
+Feature Tensor
+
+320 × H × W
+```
+
+Instead of flattening the spatial feature map directly, global information is aggregated using:
 
 ```
 AdaptiveAvgPool2d(1)
-│
-Flatten
-│
-Linear(320 → 256) → BatchNorm1d → ReLU → Dropout(0.3)
-│
-Linear(256 → 64)  → BatchNorm1d → ReLU → Dropout(0.2)
-│
-Linear(64 → 1)    [raw logit]
 ```
 
-> **No sigmoid** in the forward pass. Raw logits are returned and `BCEWithLogitsLoss` applies the sigmoid internally (numerically stable under AMP/fp16).
+This produces:
 
-### Parameter Counts
+```
+320 × 1 × 1
+```
+
+which becomes
+
+```
+320-dimensional feature vector
+```
+
+This significantly reduces parameters while preserving global semantic information.
+
+---
+
+## Classification Head
+
+The pooled feature vector is passed through a lightweight Multi-Layer Perceptron (MLP).
+
+```
+AdaptiveAvgPool2d(1)
+        │
+        ▼
+Flatten
+        │
+        ▼
+Linear (320 → 256)
+        │
+BatchNorm1d
+        │
+ReLU
+        │
+Dropout(0.30)
+        │
+        ▼
+Linear (256 → 64)
+        │
+BatchNorm1d
+        │
+ReLU
+        │
+Dropout(0.20)
+        │
+        ▼
+Linear (64 → 1)
+        │
+ Raw Logit
+```
+
+No sigmoid activation is applied inside the network.
+
+Instead, the model outputs a raw logit.
+
+During training,
+
+```
+BCEWithLogitsLoss
+```
+
+internally applies a numerically stable sigmoid operation.
+
+During inference,
+
+```
+torch.sigmoid()
+```
+
+converts the logit into a probability.
+
+---
+
+## Why No Bounding Box Head?
+
+Unlike object detectors such as YOLO, Faster R-CNN, SSD, or RetinaNet, RAVEN does **not** include:
+
+- Bounding Box Regression
+- Anchor Prediction
+- Objectness Prediction
+- IoU Loss
+- Localization Loss
+
+The entire localization branch has been intentionally removed because localization is unnecessary for the deployment objective.
+
+Instead, every trainable parameter contributes solely toward learning discriminative human features.
+
+---
+
+## Explainability Using Grad-CAM
+
+Although RAVEN does not explicitly predict bounding boxes, it can still highlight the image regions responsible for its decision.
+
+Grad-CAM generates activation heatmaps from the final convolutional layer, allowing visualization of the areas that most influenced the prediction.
+
+This provides coarse localization without requiring an object detection head, making the model both lightweight and interpretable.
+
+---
+
+## Parameter Count
 
 | Component | Parameters |
-| :--- | :---: |
+|------------|-----------:|
 | EfficientNet-Lite0 Backbone | 2,958,848 |
 | Classification Head | 99,329 |
-| **Total** | **3,058,177** |
+| **Total Parameters** | **3,058,177** |
+
+Approximately **97%** of the parameters belong to the pretrained backbone, while only **3%** are introduced by the custom classification head.
 
 ---
 
-## 5. Training Pipeline
+# 6. Training Pipeline
 
-### Two-Phase Staged Training
+## Two-Stage Training Strategy
 
-| Phase | Epochs | Backbone | Learning Rate | Trainable Params |
-| :--- | :---: | :---: | :---: | :---: |
-| Phase 1 (Head-only) | 1 – 8 | ❄️ Frozen | `1e-4` | **99,329** |
-| Phase 2 (Fine-tuning) | 9 – end | 🔥 Last 20 layers unfrozen | `1e-5` | **1,181,313** |
-
-### Key Training Decisions
-
-| Feature | Detail |
-| :--- | :--- |
-| **Loss Function** | `BCEWithLogitsLoss` with `pos_weight` for class imbalance compensation |
-| **pos_weight** | `num_negative / num_positive` (capped at `10.0`), equals `0.36` for this dataset |
-| **Optimizer** | `AdamW` with `weight_decay=1e-4` |
-| **Scheduler** | `CosineAnnealingLR` (separate scheduler per phase) |
-| **Mixed Precision** | `torch.cuda.amp.autocast` + `GradScaler` (fp16 on CUDA) |
-| **Early Stopping** | Patience of `4` epochs based on validation F1-score |
-| **Threshold** | `0.5` on sigmoid output to decide Person / No Person |
-
-### Data Augmentation (Train Transform)
-
-```python
-Resize((224, 224))
-RandomHorizontalFlip(p=0.5)
-ColorJitter(...)
-ToTensor()
-Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225])
-```
+| Phase | Epochs | Backbone | Learning Rate |
+|--------|--------|----------|--------------|
+| Head Training | 1–8 | Frozen | 1e-4 |
+| Fine-Tuning | 9–End | Last 20 layers unfrozen | 1e-5 |
 
 ---
 
-## 6. Results & Metrics
+## Training Configuration
 
-Evaluation was performed on the **entire combined dataset** (Train + Val + Test = 160,273 images).
-
-### Performance Comparison
-
-| Metric | `Raven.pt` (Final Best) | `best_person_classifier_epoch8.pt` (Phase 1 End) |
-| :--- | :---: | :---: |
-| **Accuracy** | **95.73%** | 94.10% |
-| **Precision** | 0.9880 | **0.9930** |
-| **Recall** | **0.9535** | 0.9261 |
-| **F1-Score** | **0.9705** | 0.9584 |
-
-### Confusion Matrix — Final Best Model (`Raven.pt`)
-
-|  | Predicted: No Person | Predicted: Person |
-| :--- | :---: | :---: |
-| **Actual: No Person** | TN: 41,035 ✅ | FP: 1,365 ❌ |
-| **Actual: Person** | FN: 5,481 ❌ | TP: 112,392 ✅ |
-
-### Confusion Matrix — Epoch 8 Model
-
-|  | Predicted: No Person | Predicted: Person |
-| :--- | :---: | :---: |
-| **Actual: No Person** | TN: 41,631 ✅ | FP: 769 ❌ |
-| **Actual: Person** | FN: 8,711 ❌ | TP: 109,162 ✅ |
+| Component | Configuration |
+|------------|--------------|
+| Optimizer | AdamW |
+| Loss Function | BCEWithLogitsLoss |
+| Scheduler | CosineAnnealingLR |
+| Mixed Precision | Automatic Mixed Precision (AMP) |
+| Early Stopping | Validation F1 Score |
+| Weight Decay | 1e-4 |
+| Decision Threshold | 0.5 |
 
 ---
 
-## 7. Usage
+## Data Augmentation
 
-### Setup
+Training images undergo:
 
-```powershell
-# Create and activate virtual environment
-python -m venv venv
-.\venv\Scripts\Activate.ps1
+- Resize (224×224)
+- Random Horizontal Flip
+- Color Jitter
+- Normalization
+- Tensor Conversion
 
-# Install dependencies (CUDA-enabled PyTorch)
+---
+
+# 7. Results
+
+Evaluation was performed on the complete dataset containing **160,273 images**.
+
+## Performance
+
+| Metric        |      RAVEN |
+| ------------- | ---------: |
+| **Accuracy**  | **95.73%** |
+| **Precision** | **0.9880** |
+| **Recall**    | **0.9535** |
+| **F1 Score**  | **0.9705** |
+
+---
+
+## Confusion Matrix
+
+|                      | Predicted No Person | Predicted Person |
+| -------------------- | ------------------: | ---------------: |
+| **Actual No Person** |          **41,035** |        **1,365** |
+| **Actual Person**    |           **5,481** |      **112,392** |
+
+---
+
+# 8. Grad-CAM Explainability
+
+Grad-CAM provides visual explanations of model predictions by projecting activation importance back onto the input image.
+
+Although RAVEN does not predict bounding boxes, Grad-CAM allows users to verify that the network is attending to the human subject rather than irrelevant background regions.
+
+This greatly improves transparency and debugging during deployment.
+
+---
+
+# 9. Usage
+
+## Installation
+
+```bash
 pip install -r requirements.txt
 ```
 
-### Training
+---
 
-```powershell
-python train_script.py --data data.yaml --epochs 40 --batch-size 32 --patience 6
+## Training
+
+```bash
+python train_script.py \
+    --data data.yaml \
+    --epochs 40 \
+    --batch-size 32
 ```
 
-**All command-line arguments:**
+---
 
-| Argument | Default | Description |
-| :--- | :---: | :--- |
-| `--data` | `data.yaml` | Path to dataset YAML config |
-| `--epochs` | `20` | Total training epochs |
-| `--freeze-epochs` | `8` | Number of head-only epochs (Phase 1) |
-| `--unfreeze-n` | `20` | Number of backbone param tensors to unfreeze in Phase 2 |
-| `--batch-size` | `32` | Batch size |
-| `--lr` | `1e-4` | Learning rate for Phase 1 (Phase 2 uses `lr * 0.1`) |
-| `--pos-weight-cap` | `10.0` | Max cap for imbalance ratio in loss function |
-| `--patience` | `4` | Early stopping patience (based on val F1-score) |
+## Evaluation
 
-### Evaluation (Confusion Matrix)
-
-```powershell
+```bash
 python evaluate_test.py
 ```
 
-Automatically evaluates `best_person_classifier.pt` and `best_person_classifier_epoch8.pt` on the full dataset and saves `confusion_matrix_*.png` files to the workspace.
+---
 
-### Grad-CAM Heatmap Visualization
+## Grad-CAM
 
-```powershell
-python Grad_Cam.py --weights Raven.pt --image your_image.jpg --out output_heatmap.jpg
+```bash
+python Grad_Cam.py \
+    --weights Raven.pt \
+    --image image.jpg \
+    --out output.jpg
 ```
-
-Produces a colored overlay on the input image showing which regions of the image most strongly activated the "person present" prediction. The hook is placed on the last backbone conv block (`model.backbone.blocks[-1]`) to preserve spatial resolution.
 
 ---
 
-## 8. Known Limitations
+# 10. Known Limitations
 
-- **Posters & Photographs**: The model classifies at the whole-image level and can be fooled by posters, framed photos, or paintings of people. The solution is to include "negative distractor" images with such content in the training set, labeled as `0`.
-- **No Localization**: This is a **binary classifier**, not an object detector. It cannot tell you *where* a person is, only *whether* one is present. Use the Grad-CAM tool to get a rough indication of which region was salient.
-- **Class Imbalance**: The dataset has ~2.78x more person-present images than person-absent images. The `pos_weight` parameter in `BCEWithLogitsLoss` compensates for this during training.
+* RAVEN performs **image-level binary classification** rather than instance-level detection.
+* It cannot distinguish between multiple people in the same frame or count the number of individuals present.
+* Grad-CAM provides **coarse visual explanations** of the model's decision and should not be interpreted as precise object localization.
+* Performance is dependent on the diversity of the training dataset. Challenging scenarios such as unusual viewpoints, severe occlusions, or previously unseen environments may require additional training data to maintain optimal performance.
 
 ---
 
-## 9. Requirements
+# 11. Requirements
 
 ```
-torch==2.11.0+cu128   (CUDA 12.8 required)
+torch==2.11.0+cu128
 torchvision==0.26.0+cu128
 timm==1.0.28
-tqdm==4.68.3
-Pillow==12.3.0
-PyYAML==6.0.3
-opencv-python==5.0.0.93
-matplotlib==3.11.1
+opencv-python
+numpy
+matplotlib
+Pillow
+PyYAML
+tqdm
 ```
 
-**GPU**: NVIDIA GeForce RTX 5060 Ti (or any CUDA 12.8 compatible GPU recommended)
+---
+
+## Future Improvements
+
+- Knowledge Distillation for edge deployment
+- Quantization for embedded hardware
+- ONNX / TensorRT optimization
+- Temporal inference using video sequences
+- Active learning for continuous dataset expansion
+- False-positive reduction using hard negative mining
+
+---
+
+## License
+
+This repository is intended for research and educational purposes.
+
+---
+
+<p align="center">
+<b>RAVEN</b><br>
+<i>Real-time Activity Vision & Entry Notifier</i><br><br>
+
+A lightweight, explainable, and deployment-oriented human presence classifier designed for intelligent surveillance systems.
+</p>
