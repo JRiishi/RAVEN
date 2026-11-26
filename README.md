@@ -1,7 +1,7 @@
 # RAVEN: Real-time Activity Vision & Entry Notifier
 
 <p align="center">
-  <img src="results/explainability/gradcam_output.jpg" alt="RAVEN Grad-CAM Preview" width="300" style="border-radius: 8px; border: 1px solid #ddd;"/>
+  <img src="results/explainability/coco_preview.jpg" alt="RAVEN COCO Detection Preview" width="400" style="border-radius: 8px; border: 1px solid #ddd;"/>
 </p>
 
 <p align="center">
