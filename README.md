@@ -5,22 +5,23 @@
 </p>
 
 <p align="center">
-  <b>An ultra-lightweight, high-throughput human presence classifier engineered for real-time surveillance, CCTV analytics, and intelligent intrusion detection.</b>
+  <b>An ultra-lightweight surveillance vision family engineered for real-time person presence classification (<code>Raven_v2</code>) and anchor-free YOLO bounding box localization (<code>Raven_v5</code>).</b>
 </p>
 
 <p align="center">
-  Built with <b>EfficientNet-Lite0</b>, RAVEN answers a single mission-critical question:
+  Built on <b>EfficientNet-Lite0</b>, RAVEN delivers two production tiers:
   <br><br>
-  <b>"Is there a real human present in this surveillance frame?"</b>
+  <b><code>Raven_v2</code> (3.06M Params):</b> "Is there a person in this frame?" — 62+ FPS CPU presence classifier.<br>
+  <b><code>Raven_v5</code> (5.29M Params):</b> "Where are the people?" — Anchor-Free BiFPN-PAN YOLO detector outputting bounding boxes + scores.
 </p>
 
 ---
 
 ## Quick Navigation
 
-> **Updated `Raven_v4` & `Raven_v5` (YOLO Detector) Documentation:** See [`docs/README.md`](docs/README.md) ([Architecture](docs/architecture.md) · [Training & COCO Mining](docs/training_and_dataset.md) · [Raven_v5 vs YOLOv8m Benchmarks](docs/benchmarks_and_evaluation.md)).
+> **Full Documentation Suite (`docs/`):** [`docs/README.md`](docs/README.md) · [Architecture (`v1 → v5`)](docs/architecture.md) · [Training & COCO Mining](docs/training_and_dataset.md) · [Raven_v5 vs YOLOv8m Benchmarks](docs/benchmarks_and_evaluation.md)
 
-- [1. Executive Summary & Core Motivation](#1-executive-summary--core-motivation)
+- [1. Executive Summary & Flagship Models (`Raven_v2` & `Raven_v5`)](#1-executive-summary--core-motivation)
 - [2. Project Milestones: What Has Been Done Till Now](#2-project-milestones-what-has-been-done-till-now)
 - [3. Directory Organization & File Management](#3-directory-organization--file-management)
 - [4. Performance & Evaluation Results](#4-performance--evaluation-results)
@@ -56,15 +57,15 @@ For perimeter intrusion detection and presence notification, predicting bounding
 
 ```mermaid
 flowchart LR
-    A["Surveillance Frame"] --> B["Traditional Detector (YOLOv8m)<br>• 25.9M Params<br>• BBox Regression + IoU + NMS<br>• ~85-110 ms Latency<br>• 9,049 False Alarms"]
-    A --> C["RAVEN v2 (EfficientNet-Lite0)<br>• 3.06M Params (88% lighter)<br>• Pure Binary Presence Classifier<br>• ~16 ms Latency (62+ FPS)<br>• 491 False Alarms (18x cleaner)"]
+    A["Surveillance Frame"] --> B["Traditional Detector (YOLOv8m)<br>• 25.9M Params<br>• Heavy C2f + DFL Head<br>• 115.2 ms CPU (4 threads)<br>• 32.2% Avg CPU"]
+    A --> C["Raven_v2 (Binary Classifier)<br>• 3.06M Params (88% lighter)<br>• Frame Presence Only<br>• ~16 ms CPU (62+ FPS)<br>• 18.4x fewer false alarms"]
+    A --> D["Raven_v5 (Anchor-Free YOLO)<br>• 5.29M Params (4.9x smaller)<br>• BiFPN-PAN + Bounding Boxes<br>• 93.5 ms CPU | 87.5 FPS GPU<br>• 15.7% Avg CPU (2x lower)"]
 ```
 
-### Why RAVEN?
-* **88.2% Fewer Parameters**: Only **3.06M** parameters vs **25.9M** in YOLOv8m.
-* **Over 5x Faster on CPU**: Runs at **~16.0 ms per frame (>62 FPS)** on a standard 4-thread CPU vs **~85–110 ms (~11 FPS)** for YOLOv8m.
-* **18.4x Lower False Positive Rate**: Over all 160,273 images, YOLOv8m triggers **9,049 false alarms** on empty rooms and shadows; RAVEN v2 triggers only **491 false alarms**.
-* **Coarse Spatial Explainability Without BBoxes**: Uses **Grad-CAM** backpropagation to produce activation heatmaps verifying that the model focuses on the human silhouette rather than background clutter.
+### Why `Raven_v2` & `Raven_v5`?
+* **`Raven_v2` (Fast Presence Classifier)**: Only **3.06M** parameters (**88.2% fewer** than YOLOv8m), **62.37 FPS** on a 4-thread CPU (`16.03 ms`), and **18.4× fewer false alarms** across 160,273 surveillance frames (`96.51%` accuracy).
+* **`Raven_v5` (Lightweight YOLO Box Detector)**: Adds a **Bi-Directional FPN-PAN neck + decoupled anchor-free YOLO heads** (`P3/8, P4/16, P5/32`) on top of the same `EfficientNet-Lite0` backbone (**5.29M** params — **4.89× smaller** than YOLOv8m), achieving **`0.6621 mAP@0.50`** (`91.26%` frame accuracy, `0.8056` Mean IoU) at **`15.7%` avg CPU** (`2.05×` lower than YOLOv8m) and **`87.5 FPS`** on GPU.
+* **Coarse & Exact Spatial Localization**: `Grad-CAM` (`Raven_v2`) verifies attention heatmaps without boxes, while `Raven_v5` directly outputs multi-person `[x1, y1, x2, y2]` bounding boxes with NMS.
 
 ---
 
@@ -266,6 +267,23 @@ The training metric plots are saved at:
 
 ---
 
+## 4.5 `Raven_v5` (YOLO Box Detector) vs. `YOLOv8m` (`4,919` COCO `val2017` Images @ `480×480`)
+
+Evaluated head-to-head on `2,693` positive frames (`10,777` person boxes) + `2,226` caption-filtered clean negative frames (`conf=0.25`, `iou=0.45`):
+
+| Metric | `Raven_v5` (`5.29M` params) | `YOLOv8m` (`25.90M` params) | Notes |
+| :--- | :---: | :---: | :--- |
+| **`mAP@0.50`** | `0.6621` | **`0.7733`** | `YOLOv8m` higher accuracy (`+0.1112`) |
+| **Box F1 (P / R)** | `0.6318` (`0.6055` / `0.6604`) | **`0.7716`** (`0.8209` / `0.7279`) | `Mean IoU`: `0.8056` vs `0.8661` |
+| **Frame Presence Acc** | `91.26%` (`0.9234` F1) | **`96.71%`** (`0.9698` F1) | `TP/TN/FP/FN`: `2591/1898/328/102` vs `2601/2156/70/92` |
+| **CPU Latency (4 threads)** | **`93.52 ms` (`10.69 FPS`)** | `115.17 ms` (`8.68 FPS`) | **`Raven_v5` `1.23×` faster** (`P95`: `97.30` vs `143.19 ms`) |
+| **Avg CPU Utilization** | **`15.7%` (Peak `29.8%`)** | `32.2%` (Peak `59.5%`) | **`Raven_v5` `2.05×` lower CPU load** |
+| **GPU Speed (Batched)** | **`87.5 FPS`** | `74.4 FPS` | **`Raven_v5` `+17.6%` higher GPU FPS** |
+
+See full training & benchmark analysis in [`docs/benchmarks_and_evaluation.md`](docs/benchmarks_and_evaluation.md).
+
+---
+
 # 5. Model Architecture & Training Strategy
 
 ## 5.1 Deep Neural Network Architecture
@@ -380,13 +398,18 @@ python inference_raven.py --source path/to/images/ --weights weights/Raven_v2.pt
 
 ### Save Annotated Visualizations:
 ```bash
-python inference_raven.py --source samples/test.jpg --weights weights/Raven_v2.pt --output-dir results/inference_output
+# Raven_v5 (YOLO Bounding Boxes + Confidence Scores)
+python inference_raven.py --source samples/test.jpg --weights weights/Raven_v5.pt --conf 0.30 --iou 0.45 --output-dir results/inference_output
+
+# Raven_v2 (Fast Binary Presence Classification Banner)
+python inference_raven.py --source samples/test.jpg --weights weights/Raven_v2.pt --conf 0.50 --output-dir results/inference_output
 ```
 
 **Key Arguments:**
 * `--source`: Path to image file, folder of images, or `data.yaml` (default: `samples/test.jpg`).
-* `--weights`: Model weights path (default: `weights/Raven_v2.pt`).
-* `--conf`: Confidence probability threshold (default: `0.5`).
+* `--weights`: Model weights path (auto-detects `Raven_v5` detector vs `Raven_v4` / `Raven_v2` classifiers; default: `weights/Raven_v5.pt`).
+* `--conf`: Confidence probability threshold (default: `0.25` for `Raven_v5`, recommend `0.50` for `Raven_v2`).
+* `--iou`: NMS IoU threshold for `Raven_v5` box suppression (default: `0.45`).
 * `--device`: Compute device: `auto`, `cuda`, `cpu`, or `mps` (default: `auto`).
 * `--batch-size`: Batch size for evaluation (default: `64`).
 
@@ -420,6 +443,11 @@ python scripts/evaluate_comparison.py
 ```
 *Generates `results/confusion_matrices/confusion_matrix_comparison.png`.*
 
+### 5. Evaluate `Raven_v5` (`mAP@0.50` & Box Metrics):
+```bash
+python evaluate_raven_v5.py --weights weights/Raven_v5.pt --split val --conf 0.25 --iou 0.45
+```
+
 ---
 
 ## 7.4 Running Benchmarks
@@ -445,8 +473,12 @@ python scripts/Grad_Cam.py --weights weights/Raven_v2.pt --image samples/test.jp
 
 ## 7.6 Model Training
 
-To retrain or continue training the model:
+### Train `Raven_v5` (Anchor-Free YOLO Detector with Muon + COCO Negatives):
+```bash
+python train_raven_v5.py --data data/data.yaml --warm-start weights/Raven_v4.pt --epochs 30 --freeze-epochs 10 --batch-size 48 --optimizer muon --img-size 480
+```
 
+### Train `Raven_v2` (Binary Presence Classifier):
 ```bash
 python train_script.py \
     --data data/data.yaml \
@@ -456,7 +488,7 @@ python train_script.py \
     --batch-size 32 \
     --lr 1e-4
 ```
-*Checkpoints are saved automatically to `weights/checkpoints/` and loss curves to `results/metrics/training_metrics.png`.*
+*Checkpoints are saved automatically to `weights/checkpoints/` and loss curves to `results/metrics/`.*
 
 ---
 

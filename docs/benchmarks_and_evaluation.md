@@ -1,6 +1,16 @@
 # RAVEN Benchmarks & Evaluation Results
 
-All results below were measured directly on the **exact same dataset** (`4,919` COCO 2017 `val2017` images: `2,693` positive person frames with `10,777` bounding boxes + `2,226` clean negative frames) using [`scripts/benchmark_v5_vs_yolov8m.py`](file:///c:/Users/Riishabh%20Jain/Desktop/Model_attempt_2/scripts/benchmark_v5_vs_yolov8m.py) and saved to [`results/metrics/benchmark_v5_vs_yolov8m.json`](file:///c:/Users/Riishabh%20Jain/Desktop/Model_attempt_2/results/metrics/benchmark_v5_vs_yolov8m.json).
+## Model Family Summary: `Raven_v2` vs. `Raven_v5` vs. `YOLOv8m`
+
+| Model | Role | Params | Input Size | Key Accuracy Metric | CPU Speed (4 Threads) |
+| :--- | :--- | :---: | :---: | :--- | :--- |
+| **`Raven_v2`** | Binary Presence Classifier | **`3.06M`** | `224×224` | `96.51%` Acc / `0.9758` F1 *(160k dataset)* | **`62.37 FPS` (`16.03 ms`)** |
+| **`Raven_v5`** | **Anchor-Free YOLO Box Detector** | **`5.29M`** | `480×480` | `0.6621` `mAP@0.50` / `91.26%` Frame Acc *(COCO val)* | **`10.69 FPS` (`93.52 ms`, `15.7%` CPU)** |
+| **`YOLOv8m`** | Multi-Class Object Detector | `25.90M` | `480×480` | **`0.7733` `mAP@0.50` / `96.71%` Frame Acc** *(COCO val)* | `8.68 FPS` (`115.17 ms`, `32.2%` CPU) |
+
+---
+
+All `Raven_v5` vs. `YOLOv8m` results below were measured directly on the **exact same dataset** (`4,919` COCO 2017 `val2017` images: `2,693` positive person frames with `10,777` bounding boxes + `2,226` clean negative frames) using [`scripts/benchmark_v5_vs_yolov8m.py`](file:///c:/Users/Riishabh%20Jain/Desktop/Model_attempt_2/scripts/benchmark_v5_vs_yolov8m.py) and saved to [`results/metrics/benchmark_v5_vs_yolov8m.json`](file:///c:/Users/Riishabh%20Jain/Desktop/Model_attempt_2/results/metrics/benchmark_v5_vs_yolov8m.json).
 
 ---
 
