@@ -161,7 +161,7 @@ def evaluate_model(model_path, img_dir, lbl_dir, device, batch_size=64):
 
 
 def main():
-    data_yaml_path = "data.yaml"
+    data_yaml_path = "data/data.yaml" if os.path.exists("data/data.yaml") else "data.yaml"
     if not os.path.exists(data_yaml_path):
         print(" Error: data.yaml not found.")
         sys.exit(1)
@@ -178,8 +178,8 @@ def main():
     print(f" Device: {device}")
     print(f" Test Set Directory: {img_dir}")
 
-    v1_path = "Raven.pt"
-    v2_path = "Raven_v2.pt"
+    v1_path = "weights/Raven.pt" if os.path.exists("weights/Raven.pt") else "Raven.pt"
+    v2_path = "weights/Raven_v2.pt" if os.path.exists("weights/Raven_v2.pt") else "Raven_v2.pt"
 
     if not os.path.exists(v1_path):
         print(f" Error: {v1_path} not found.")
@@ -189,16 +189,18 @@ def main():
         print(f" Error: {v2_path} not found.")
         sys.exit(1)
 
+    out_dir = Path("results/confusion_matrices") if Path("results/confusion_matrices").exists() else Path(".")
+
     # Evaluate Raven v1
     v1_counts, v1_metrics = evaluate_model(v1_path, img_dir, lbl_dir, device)
-    plot_confusion_matrix(*v1_counts, "confusion_matrix_raven_v1.png", "Raven.pt (v1) - Test Set (16,028 Images)")
+    plot_confusion_matrix(*v1_counts, str(out_dir / "confusion_matrix_raven_v1.png"), "Raven.pt (v1) - Test Set (16,028 Images)")
 
     # Evaluate Raven v2
     v2_counts, v2_metrics = evaluate_model(v2_path, img_dir, lbl_dir, device)
-    plot_confusion_matrix(*v2_counts, "confusion_matrix_raven_v2.png", "Raven_v2.pt (v2) - Test Set (16,028 Images)")
+    plot_confusion_matrix(*v2_counts, str(out_dir / "confusion_matrix_raven_v2.png"), "Raven_v2.pt (v2) - Test Set (16,028 Images)")
 
     # Side-by-side comparison plot
-    plot_side_by_side_matrices(v1_counts, v2_counts, "confusion_matrix_raven_v1_vs_v2.png")
+    plot_side_by_side_matrices(v1_counts, v2_counts, str(out_dir / "confusion_matrix_raven_v1_vs_v2.png"))
 
     print("\n" + "="*70)
     print(" SUMMARY COMPARISON: Raven.pt (v1) vs Raven_v2.pt (v2) on TEST DATA")

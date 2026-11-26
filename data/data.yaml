@@ -1,0 +1,9 @@
+path: C:\Users\Riishabh Jain\Desktop\Model_attempt_2\data
+train: images/train
+val: images/val
+test: images/val
+
+# Classes
+nc: 1
+names:
+  0: person

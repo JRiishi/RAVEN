@@ -2,19 +2,37 @@
 __pycache__/
 *.py[cod]
 *$py.class
+*.egg-info/
+.pytest_cache/
 venv/
 env/
 .venv/
 ENV/
 
-# Model weights & Checkpoints (will be added after training completes)
+# Model Weights, Checkpoints & Caches
 *.pt
 *.pth
+*.onnx
+*.engine
+*.cache
+weights/checkpoints/
 
-# Evaluation & Output plots / images
-*.png
-*.jpg
-*.jpeg
+# Datasets & Archives (keep data/data.yaml tracked)
+data/images/
+data/labels/
+data/**/*.jpg
+data/**/*.jpeg
+data/**/*.png
+data/**/*.txt
+*.zip
+data/*.zip
+
+# Temporary Inference / Evaluation Outputs (keep curated results/ & samples/)
+output/
+annotated_results/
+results/preds/
+*.tmp
+*.log
 
 # IDE & OS files
 .vscode/

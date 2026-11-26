@@ -80,26 +80,43 @@ class PersonClassificationDataset(Dataset):
         if not self.img_dir.exists():
             raise FileNotFoundError(f"Images directory not found: {self.img_dir}")
 
+        cache_file = self.lbl_dir / f"{self.img_dir.name}_labels_cache.pt"
+        if cache_file.exists():
+            try:
+                cached = torch.load(cache_file)
+                self.img_files = cached["img_files"]
+                self.labels = cached["labels"]
+                print(f"  [Cache Loaded] Loaded {len(self.labels):,} labels from {cache_file.name}")
+                return
+            except Exception:
+                pass
+
         valid_extensions = {".jpg", ".jpeg", ".png", ".webp"}
         self.img_files = sorted([
             f for f in self.img_dir.iterdir() if f.suffix.lower() in valid_extensions
         ])
 
-        # Pre-compute labels once at init time, so we can report class
-        # balance immediately and don't need to re-read label files
-        # every __getitem__ call.
+        existing_lbls = set(os.listdir(self.lbl_dir))
         self.labels = []
-        for img_path in self.img_files:
-            lbl_path = self.lbl_dir / f"{img_path.stem}.txt"
+        for img_path in tqdm(self.img_files, desc=f"Indexing {self.img_dir.name} labels", leave=False):
+            txt_name = f"{img_path.stem}.txt"
             has_person = 0.0
-            if lbl_path.exists() and os.path.getsize(lbl_path) > 0:
-                with open(lbl_path, "r") as f:
-                    for line in f:
-                        parts = line.strip().split()
-                        if len(parts) >= 5 and int(parts[0]) == 0:
-                            has_person = 1.0
-                            break
+            if txt_name in existing_lbls:
+                lbl_path = self.lbl_dir / txt_name
+                if os.path.getsize(lbl_path) > 0:
+                    with open(lbl_path, "r", encoding="utf-8") as f:
+                        for line in f:
+                            parts = line.strip().split()
+                            if len(parts) >= 5 and int(parts[0]) == 0:
+                                has_person = 1.0
+                                break
             self.labels.append(has_person)
+
+        try:
+            torch.save({"img_files": self.img_files, "labels": self.labels}, cache_file)
+            print(f"  [Cache Saved] Saved precomputed labels to {cache_file.name}")
+        except Exception:
+            pass
 
     def __len__(self):
         return len(self.img_files)
@@ -437,13 +454,17 @@ def train(args):
         # Determine current training phase for checkpoint metadata
         current_phase = 2 if epoch > args.freeze_epochs else 1
 
+        ckpt_dir = Path("weights/checkpoints") if Path("weights/checkpoints").exists() else Path(".")
+        ckpt_dir.mkdir(parents=True, exist_ok=True)
+
         if f1 > best_f1:
             best_f1 = f1
             patience_counter = 0
+            torch.save(model.state_dict(), str(ckpt_dir / "best_person_classifier.pt"))
             torch.save(model.state_dict(), "best_person_classifier.pt")
-            print(f"  [SAVED] New best F1-Score model saved to 'best_person_classifier.pt'")
+            print(f"  [SAVED] New best F1-Score model saved to '{ckpt_dir / 'best_person_classifier.pt'}'")
             # Full checkpoint for true resume
-            torch.save({
+            full_best_ckpt = {
                 "epoch": epoch,
                 "model_state_dict": model.state_dict(),
                 "optimizer_state_dict": optimizer.state_dict(),
@@ -453,15 +474,18 @@ def train(args):
                 "patience_counter": patience_counter,
                 "phase": current_phase,
                 "history": history,
-            }, "best_checkpoint.pt")
-            print(f"  [SAVED] Full best checkpoint saved to 'best_checkpoint.pt'")
+            }
+            torch.save(full_best_ckpt, str(ckpt_dir / "best_checkpoint.pt"))
+            torch.save(full_best_ckpt, "best_checkpoint.pt")
+            print(f"  [SAVED] Full best checkpoint saved to '{ckpt_dir / 'best_checkpoint.pt'}'")
         else:
             patience_counter += 1
             print(f"  Early stopping counter: {patience_counter}/{args.patience}")
 
+        torch.save(model.state_dict(), str(ckpt_dir / "last_person_classifier.pt"))
         torch.save(model.state_dict(), "last_person_classifier.pt")
         # Full last checkpoint (always overwritten — use this to resume latest epoch)
-        torch.save({
+        full_last_ckpt = {
             "epoch": epoch,
             "model_state_dict": model.state_dict(),
             "optimizer_state_dict": optimizer.state_dict(),
@@ -471,7 +495,9 @@ def train(args):
             "patience_counter": patience_counter,
             "phase": current_phase,
             "history": history,
-        }, "last_checkpoint.pt")
+        }
+        torch.save(full_last_ckpt, str(ckpt_dir / "last_checkpoint.pt"))
+        torch.save(full_last_ckpt, "last_checkpoint.pt")
         print("-" * 60)
 
         if patience_counter >= args.patience:
@@ -480,11 +506,14 @@ def train(args):
 
     print("\nTraining completed successfully!")
     print(f"Best Validation F1-Score: {best_f1:.4f}")
-    save_training_plots(history, save_path="training_metrics.png")
+    metrics_path = Path("results/metrics/training_metrics.png") if Path("results/metrics").exists() else Path("training_metrics.png")
+    metrics_path.parent.mkdir(parents=True, exist_ok=True)
+    save_training_plots(history, save_path=str(metrics_path))
 
 if __name__ == "__main__":
+    default_data_yaml = "data/data.yaml" if os.path.exists("data/data.yaml") else "data.yaml"
     parser = argparse.ArgumentParser(description="Person Classifier Training Script")
-    parser.add_argument("--data", type=str, default="../configs/data.yaml",
+    parser.add_argument("--data", type=str, default=default_data_yaml,
                          help="Path to dataset data.yaml file")
     parser.add_argument("--epochs", type=int, default=20,
                          help="Total number of training epochs")

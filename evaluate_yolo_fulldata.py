@@ -17,8 +17,11 @@ except ImportError:
     sys.exit(1)
 
 
-def plot_confusion_matrix(tp, fp, fn, tn, filename="full_data_yolov8m.png", title="YOLOv8m - Entire Dataset (160,273 Images)"):
+def plot_confusion_matrix(tp, fp, fn, tn, filename=None, title="YOLOv8m - Entire Dataset (160,273 Images)"):
     """Generates and saves a clean 2x2 confusion matrix plot for full dataset evaluation."""
+    if filename is None:
+        out_dir = Path("results/confusion_matrices") if Path("results/confusion_matrices").exists() else Path(".")
+        filename = str(out_dir / "full_data_yolov8m.png")
     eps = 1e-7
     precision = tp / (tp + fp + eps)
     recall = tp / (tp + fn + eps)
@@ -65,9 +68,12 @@ def plot_confusion_matrix(tp, fp, fn, tn, filename="full_data_yolov8m.png", titl
     print(f"\n [SAVED] Full dataset confusion matrix saved to: {filename}")
 
 
-def evaluate_yolo_full_dataset(yolo_weights="yolov8m.pt", conf_thresh=0.25):
+def evaluate_yolo_full_dataset(yolo_weights=None, conf_thresh=0.25):
     """Evaluate YOLOv8m on entire dataset (Train + Val + Test)."""
-    data_yaml_path = "data.yaml"
+    if yolo_weights is None:
+        yolo_weights = "weights/yolov8m.pt" if os.path.exists("weights/yolov8m.pt") else "yolov8m.pt"
+
+    data_yaml_path = "data/data.yaml" if os.path.exists("data/data.yaml") else "data.yaml"
     if not os.path.exists(data_yaml_path):
         print(" Error: data.yaml not found.")
         sys.exit(1)

@@ -13,8 +13,11 @@ import numpy as np
 from train_script import PersonClassifier, PersonClassificationDataset
 
 
-def plot_confusion_matrix(tp, fp, fn, tn, filename="full_data_raven_v2.png", title="Raven_v2 - Entire Dataset (160,273 Images)"):
+def plot_confusion_matrix(tp, fp, fn, tn, filename=None, title="Raven_v2 - Entire Dataset (160,273 Images)"):
     """Generates and saves a clean 2x2 confusion matrix plot for full dataset evaluation."""
+    if filename is None:
+        out_dir = Path("results/confusion_matrices") if Path("results/confusion_matrices").exists() else Path(".")
+        filename = str(out_dir / "full_data_raven_v2.png")
     eps = 1e-7
     precision = tp / (tp + fp + eps)
     recall = tp / (tp + fn + eps)
@@ -61,9 +64,12 @@ def plot_confusion_matrix(tp, fp, fn, tn, filename="full_data_raven_v2.png", tit
     print(f"\n [SAVED] Full dataset confusion matrix saved to: {filename}")
 
 
-def evaluate_raven_v2_full_dataset(model_path="Raven_v2.pt", batch_size=128):
+def evaluate_raven_v2_full_dataset(model_path=None, batch_size=128):
     """Evaluate Raven_v2 model on the entire dataset (Train + Val + Test)."""
-    data_yaml_path = "data.yaml"
+    if model_path is None:
+        model_path = "weights/Raven_v2.pt" if os.path.exists("weights/Raven_v2.pt") else "Raven_v2.pt"
+
+    data_yaml_path = "data/data.yaml" if os.path.exists("data/data.yaml") else "data.yaml"
     if not os.path.exists(data_yaml_path):
         print(" Error: data.yaml not found.")
         sys.exit(1)

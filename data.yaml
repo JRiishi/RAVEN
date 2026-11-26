@@ -1,7 +1,7 @@
-path: C:\Users\Riishabh Jain\Desktop\New_Yolo_model\Custom_dataset_01\output_dataset
+path: C:\Users\Riishabh Jain\Desktop\Model_attempt_2\data
 train: images/train
 val: images/val
-test: images/test
+test: images/val
 
 # Classes
 nc: 1

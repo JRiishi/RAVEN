@@ -68,16 +68,61 @@ def overlay_heatmap(cam, original_image_path, save_path="gradcam_output.jpg"):
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--weights", type=str, required=True)
-    parser.add_argument("--image", type=str, required=True)
-    parser.add_argument("--out", type=str, default="gradcam_output.jpg")
+    import sys
+    from pathlib import Path
+    
+    # Ensure project root is in sys.path
+    repo_root = Path(__file__).resolve().parent.parent
+    if str(repo_root) not in sys.path:
+        sys.path.insert(0, str(repo_root))
+    if str(Path(__file__).resolve().parent) not in sys.path:
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+    parser = argparse.ArgumentParser(description="Generate Grad-CAM heatmaps for RAVEN model.")
+    parser.add_argument("--weights", type=str, default="weights/Raven_v2.pt", help="Path to model weights checkpoint")
+    parser.add_argument("--image", type=str, default="samples/test.jpg", help="Path to input image")
+    parser.add_argument("--out", type=str, default="results/explainability/gradcam_output.jpg", help="Path to save output heatmap")
     args = parser.parse_args()
 
+    # Find weights file
+    weights_path = Path(args.weights)
+    if not weights_path.exists():
+        for fb in [
+            repo_root / "weights" / "Raven_v2.pt",
+            repo_root / "weights" / "Raven.pt",
+            repo_root / "Raven_v2.pt",
+            repo_root / "Raven.pt"
+        ]:
+            if fb.exists():
+                weights_path = fb
+                break
+
+    # Find image file
+    image_path = Path(args.image)
+    if not image_path.exists():
+        for fb in [
+            repo_root / "samples" / "test.jpg",
+            repo_root / "test.jpg",
+            repo_root / "samples" / args.image
+        ]:
+            if fb.exists():
+                image_path = fb
+                break
+
+    # Output directory
+    out_path = Path(args.out)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    print(f"Loading weights from: {weights_path}")
+    print(f"Loading image from:   {image_path}")
+    print(f"Device:               {device}")
 
     model = PersonClassifier(pretrained=False, freeze_backbone=False)
-    model.load_state_dict(torch.load(args.weights, map_location=device))
+    state_dict = torch.load(str(weights_path), map_location=device)
+    if "model_state_dict" in state_dict:
+        state_dict = state_dict["model_state_dict"]
+    model.load_state_dict(state_dict)
     model.to(device)
 
     # target the LAST conv block inside the backbone (where spatial layout still exists)
@@ -91,7 +136,7 @@ if __name__ == "__main__":
         transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225])
     ])
 
-    img = Image.open(args.image).convert("RGB")
+    img = Image.open(str(image_path)).convert("RGB")
     input_tensor = transform(img).unsqueeze(0).to(device)
     input_tensor.requires_grad_()
 
@@ -100,4 +145,4 @@ if __name__ == "__main__":
     print(f"Person probability: {prob:.4f}")
     print(f"Prediction (threshold 0.5): {prediction}")
 
-    overlay_heatmap(cam, args.image, save_path=args.out)
+    overlay_heatmap(cam, str(image_path), save_path=str(out_path))

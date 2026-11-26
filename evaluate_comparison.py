@@ -117,9 +117,9 @@ def plot_side_by_side_matrices(raven_counts, yolo_counts, filename="confusion_ma
 
 
 def evaluate_raven(model_path, img_dir, lbl_dir, device, batch_size=64):
-    """Evaluate RAVEN model on test dataset."""
+    """Evaluate RAVEN model on train dataset."""
     print("\n" + "="*60)
-    print(f" Evaluating RAVEN on Test Dataset: {img_dir}")
+    print(f" Evaluating RAVEN on train Dataset: {img_dir}")
     print("="*60)
 
     val_transform = transforms.Compose([
@@ -141,7 +141,7 @@ def evaluate_raven(model_path, img_dir, lbl_dir, device, batch_size=64):
 
     tp, fp, fn, tn = 0, 0, 0, 0
     with torch.no_grad():
-        for imgs, labels in tqdm(loader, desc="RAVEN Test Evaluation"):
+        for imgs, labels in tqdm(loader, desc="RAVEN train Evaluation"):
             imgs = imgs.to(device)
             labels = labels.to(device)
 
@@ -157,10 +157,10 @@ def evaluate_raven(model_path, img_dir, lbl_dir, device, batch_size=64):
     return tp, fp, fn, tn
 
 
-def evaluate_yolo(yolo_weights, img_dir, lbl_dir, conf_thresh=0.25):
-    """Evaluate YOLOv8m on test dataset for person presence."""
+def evaluate_yolo(yolo_weights, img_dir, lbl_dir, conf_thresh=0.45):
+    """Evaluate YOLOv8m on train dataset for person presence."""
     print("\n" + "="*60)
-    print(f" Evaluating YOLOv8m on Test Dataset: {img_dir}")
+    print(f" Evaluating YOLOv8m on train Dataset: {img_dir}")
     print("="*60)
 
     if not HAS_ULTRALYTICS:
@@ -172,7 +172,7 @@ def evaluate_yolo(yolo_weights, img_dir, lbl_dir, conf_thresh=0.25):
 
     tp, fp, fn, tn = 0, 0, 0, 0
 
-    for img_path in tqdm(img_files, desc="YOLOv8m Test Evaluation"):
+    for img_path in tqdm(img_files, desc="YOLOv8m train Evaluation"):
         # Check ground truth
         lbl_path = Path(lbl_dir) / f"{img_path.stem}.txt"
         has_person_gt = 0.0
@@ -207,7 +207,7 @@ def evaluate_yolo(yolo_weights, img_dir, lbl_dir, conf_thresh=0.25):
 
 
 def main():
-    data_yaml_path = "data.yaml"
+    data_yaml_path = "data/data.yaml" if os.path.exists("data/data.yaml") else "data.yaml"
     if os.path.exists(data_yaml_path):
         with open(data_yaml_path, "r") as f:
             data_cfg = yaml.safe_load(f)
@@ -223,25 +223,30 @@ def main():
     print(f" Using Device: {device}")
 
     # Determine RAVEN weights path
-    raven_weights = "best_person_classifier.pt"
+    raven_weights = "weights/Raven_v2.pt"
     if not os.path.exists(raven_weights):
-        raven_weights = "Raven.pt"
+        for candidate in ["Raven_v2.pt", "weights/Raven.pt", "Raven.pt", "best_person_classifier.pt"]:
+            if os.path.exists(candidate):
+                raven_weights = candidate
+                break
 
     if not os.path.exists(raven_weights):
-        print(f" Error: Could not find RAVEN weights ('best_person_classifier.pt' or 'Raven.pt').")
+        print(f" Error: Could not find RAVEN weights.")
         sys.exit(1)
+
+    out_dir = Path("results/confusion_matrices") if Path("results/confusion_matrices").exists() else Path(".")
 
     # 1. Evaluate RAVEN
     r_tp, r_fp, r_fn, r_tn = evaluate_raven(raven_weights, img_dir, lbl_dir, device)
-    plot_confusion_matrix(r_tp, r_fp, r_fn, r_tn, "confusion_matrix_raven.png", f"RAVEN ({os.path.basename(raven_weights)}) - Test Set")
+    plot_confusion_matrix(r_tp, r_fp, r_fn, r_tn, str(out_dir / "confusion_matrix_raven.png"), f"RAVEN ({os.path.basename(raven_weights)}) - Test Set")
 
     # 2. Evaluate YOLOv8m
-    yolo_weights = "yolov8m.pt"
+    yolo_weights = "weights/yolov8m.pt" if os.path.exists("weights/yolov8m.pt") else "yolov8m.pt"
     y_tp, y_fp, y_fn, y_tn = evaluate_yolo(yolo_weights, img_dir, lbl_dir)
-    plot_confusion_matrix(y_tp, y_fp, y_fn, y_tn, "confusion_matrix_yolov8m.png", "YOLOv8m (Object Detector) - Test Set")
+    plot_confusion_matrix(y_tp, y_fp, y_fn, y_tn, str(out_dir / "confusion_matrix_yolov8m.png"), "YOLOv8m (Object Detector) - Test Set")
 
     # 3. Plot side-by-side comparison
-    plot_side_by_side_matrices((r_tp, r_fp, r_fn, r_tn), (y_tp, y_fp, y_fn, y_tn), "confusion_matrix_comparison.png")
+    plot_side_by_side_matrices((r_tp, r_fp, r_fn, r_tn), (y_tp, y_fp, y_fn, y_tn), str(out_dir / "confusion_matrix_comparison.png"))
 
     print("\n Evaluation complete! Confusion matrix PNGs generated successfully.")
 

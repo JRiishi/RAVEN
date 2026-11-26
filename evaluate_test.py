@@ -115,7 +115,7 @@ def evaluate_model_on_dataset(weights_path):
     model.eval()
 
     # Load paths from data.yaml
-    yaml_path = "data.yaml"
+    yaml_path = "data/data.yaml" if os.path.exists("data/data.yaml") else "data.yaml"
     if not os.path.exists(yaml_path):
         print(f"Error: '{yaml_path}' not found.")
         sys.exit(1)
@@ -173,19 +173,26 @@ def evaluate_model_on_dataset(weights_path):
 
     # Generate Confusion Matrix filename
     model_name = os.path.splitext(os.path.basename(weights_path))[0]
-    plot_filename = f"confusion_matrix_{model_name}.png"
+    out_dir = Path("results/confusion_matrices") if Path("results/confusion_matrices").exists() else Path(".")
+    plot_filename = str(out_dir / f"confusion_matrix_{model_name}.png")
     plot_title = f"Raven ({os.path.basename(weights_path)}) - Full Dataset"
     
     plot_confusion_matrix(total_tp, total_fp, total_fn, total_tn, plot_filename, plot_title)
 
 def main():
-    models_to_evaluate = ["Raven.pt", "best_person_classifier.pt", "best_person_classifier_epoch8.pt"]
+    candidate_models = [
+        "weights/Raven_v2.pt",
+        "Raven_v2.pt",
+        "weights/Raven.pt",
+        "Raven.pt",
+        "weights/checkpoints/best_person_classifier_epoch8.pt"
+    ]
     
-    for model_path in models_to_evaluate:
-        if os.path.exists(model_path):
+    evaluated = set()
+    for model_path in candidate_models:
+        if os.path.exists(model_path) and os.path.basename(model_path) not in evaluated:
             evaluate_model_on_dataset(model_path)
-        else:
-            print(f"\nWarning: Checkpoint file '{model_path}' not found in the workspace.")
+            evaluated.add(os.path.basename(model_path))
 
 if __name__ == "__main__":
     main()
